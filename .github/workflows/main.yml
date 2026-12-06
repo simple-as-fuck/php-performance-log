@@ -6,6 +6,39 @@ on:
       - "**"
 
 jobs:
+  php86:
+    name: "php 8.6"
+    runs-on: ubuntu-latest
+    container: "nofutur3/php-tests:8.6"
+    services:
+      mysql:
+        image: "mysql:5.7"
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: database
+      mariadb:
+        image: "mariadb:12.3"
+        env:
+          MARIADB_ROOT_PASSWORD: password
+          MARIADB_DATABASE: database
+      postgres:
+        image: "postgres:18"
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: database
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: composer update --no-interaction --prefer-lowest --with simple-as-fuck/php-validator:^0.8.0 --with illuminate/contracts:^13.0 --with symfony/http-foundation:^8.0 --with psr/http-message:^2.0 --with psr/log:^3.0
+
+      - name: Run static analysis
+        run: vendor/bin/phpstan analyse
+
+      - name: Run tests
+        run: vendor/bin/phpunit test/ --bootstrap vendor/autoload.php
+
   php85:
     name: "php 8.5"
     runs-on: ubuntu-latest
@@ -31,7 +64,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install dependencies
-        run: composer update --no-interaction --prefer-lowest --with simple-as-fuck/php-validator:^0.8.0 --with illuminate/contracts:^13.0 --with symfony/http-foundation:^8.0 --with psr/http-message:^2.0 --with psr/log:^3.0
+        run: composer update --no-interaction --prefer-lowest
 
       - name: Run static analysis
         run: vendor/bin/phpstan analyse
