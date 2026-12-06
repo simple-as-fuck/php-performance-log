@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+namespace Test\Listener;
+
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -20,24 +22,31 @@ final class DatabaseListenerTest extends TestCase
         ['id' => 1, 'select_type' => 'SIMPLE', 'table' => 'users', 'type' => 'ALL', 'rows' => 1000],
     ];
 
-    /** @var array<\PDO> */
-    private array $databases;
+    /** @var non-empty-array<\PDO> */
+    private static array $databases;
 
-    public function setUp(): void
+    public static function setUpBeforeClass(): void
     {
-        $this->databases = [
+        self::$databases = [
             new \PDO('sqlite::memory:'),
             new \PDO('mysql:host=mysql;dbname=database', 'root', 'password'),
             new \PDO('mysql:host=mariadb;dbname=database', 'root', 'password'),
             new \PDO('pgsql:host=postgres;dbname=database', 'postgres', 'password'),
         ];
 
-        foreach ($this->databases as $database) {
+        foreach (self::$databases as $database) {
             $database->exec('
                 create table users (
                     email varchar(255) not null
                 )
             ');
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        foreach (self::$databases as $database) {
+            $database->exec('drop table users');
         }
     }
 
