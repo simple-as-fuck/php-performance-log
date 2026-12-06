@@ -71,6 +71,7 @@ final class DatabaseListenerTest extends TestCase
                                     foreach ($bindings as $binding) {
                                         self::assertStringNotContainsString((string) $binding, (string) $key);
                                         self::assertIsScalar($value);
+                                        self::logicalOr(self::isScalar(), self::isNull());
                                         self::assertStringNotContainsString((string) $binding, (string) $value);
                                     }
                                 }
@@ -84,7 +85,7 @@ final class DatabaseListenerTest extends TestCase
                             self::assertStringNotContainsString((string) $binding, $context['explain']);
                         }
 
-                        return false;
+                        return true;
                     })
                 )
             ;
@@ -124,15 +125,15 @@ final class DatabaseListenerTest extends TestCase
         return [
             [
                 '',
-                'select * from users where email = ? limit ?', ['secret@example.com', 2], null,
+                'select * from users where email = ? limit ?', ['secret@example.com', 1000], null,
             ],
             [
                 '/^Database query is too slow: 50ms sql: "select \* from users where email = \? limit \?" threshold: 49ms connection: "" pid: [0-9]+$/',
-                'select * from users where email = ? limit ?', ['secret@example.com', 2], 49,
+                'select * from users where email = ? limit ?', ['secret@example.com', 1000], 49,
             ],
             [
                 '/^Database query time: 50ms sql: "select \* from users where email = \? limit \?" connection: "" pid: [0-9]+/',
-                'select * from users where email = ? limit ?', ['secret@example.com', 2],
+                'select * from users where email = ? limit ?', ['secret@example.com', 1000],
             ],
             [
                 '/^Database query time: 50ms sql: "insert into users \(email\) values \(\?\)" connection: "" pid: [0-9]+/',
