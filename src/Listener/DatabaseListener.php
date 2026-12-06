@@ -29,17 +29,20 @@ class DatabaseListener
     public function onSqlQuery(string $sql, #[\SensitiveParameter] array $bindings, float $time, ?string $connectionName, \PDO $pdo): void
     {
         $queryThreshold = $this->performanceLogConfig->getSlowSqlQueryThreshold();
-        $queryDebugThreshold = $this->performanceLogConfig->getSlowSqlQueryDebugThreshold();
 
-        if ($queryThreshold !== null && $time >= $queryThreshold && $queryThreshold !== 0.0) {
-            $this->logger->warning('Database query is too slow: '.$time.'ms sql: "'.$sql.'" threshold: '.$queryThreshold. 'ms connection: "'.$connectionName.'" pid: '.\getmypid(), [
+        if ($queryThreshold === null) {
+            return;
+        }
+
+        if ($queryThreshold === 0.0) {
+            $this->logger->debug('Database query time: '.$time.'ms sql: "'.$sql.'" connection: "'.$connectionName.'" pid: '.\getmypid(), [
                 'explain' => $this->explainSqlQuery($sql, $bindings, $pdo),
             ]);
             return;
         }
 
-        if (($queryDebugThreshold !== null && $time >= $queryDebugThreshold) || $queryThreshold === 0.0) {
-            $this->logger->debug('Database query time: '.$time.'ms sql: "'.$sql.'" connection: "'.$connectionName.'" pid: '.\getmypid(), [
+        if ($time >= $queryThreshold) {
+            $this->logger->warning('Database query is too slow: '.$time.'ms sql: "'.$sql.'" threshold: '.$queryThreshold. 'ms connection: "'.$connectionName.'" pid: '.\getmypid(), [
                 'explain' => $this->explainSqlQuery($sql, $bindings, $pdo),
             ]);
         }
