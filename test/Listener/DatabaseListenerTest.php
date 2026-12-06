@@ -29,19 +29,19 @@ final class DatabaseListenerTest extends TestCase
 
         foreach (self::$pdos as $pdo) {
             $pdo->exec('
-                create table user (
+                create table users (
                     email varchar(255) not null
                 )
             ');
 
-            $pdo->exec('insert into user (email) values (\'secret@example.com\')');
+            $pdo->exec('insert into users (email) values (\'secret@example.com\')');
         }
     }
 
     public static function tearDownAfterClass(): void
     {
         foreach (self::$pdos as $pdo) {
-            $pdo->exec('drop table user');
+            $pdo->exec('drop table users');
         }
     }
 
@@ -109,7 +109,7 @@ final class DatabaseListenerTest extends TestCase
 
             $listener->onSqlQuery($sql, $bindings, 50, null, $pdo);
 
-            $users = $pdo->query('select * from user');
+            $users = $pdo->query('select * from users');
             self::assertIsNotBool($users);
             $users = $users->fetchAll(\PDO::FETCH_ASSOC);
             self::assertSame([['email' => 'secret@example.com']], $users);
@@ -124,35 +124,35 @@ final class DatabaseListenerTest extends TestCase
         return [
             [
                 '',
-                'select * from user where email = ? limit ?', ['secret@example.com', 2], null,
+                'select * from users where email = ? limit ?', ['secret@example.com', 2], null,
             ],
             [
                 '/^Database query is too slow: 50ms sql: "select \* from user where email = \? limit \?" threshold: 49ms connection: "" pid: [0-9]+$/',
-                'select * from user where email = ? limit ?', ['secret@example.com', 2], 49,
+                'select * from users where email = ? limit ?', ['secret@example.com', 2], 49,
             ],
             [
                 '/^Database query time: 50ms sql: "select \* from user where email = \? limit \?" connection: "" pid: [0-9]+/',
-                'select * from user where email = ? limit ?', ['secret@example.com', 2],
+                'select * from users where email = ? limit ?', ['secret@example.com', 2],
             ],
             [
                 '/^Database query time: 50ms sql: "insert into user \(email\) values \(\?\)" connection: "" pid: [0-9]+/',
-                'insert into user (email) values (?)', ['secret@example.com'],
+                'insert into users (email) values (?)', ['secret@example.com'],
             ],
             [
                 '/^Database query time: 50ms sql: "update user set email = :new where email = :old" connection: "" pid: [0-9]+/',
-                'update user set email = :new where email = :old', ['new' => 'new@example.com', 'old' => 'secret@example.com'],
+                'update users set email = :new where email = :old', ['new' => 'new@example.com', 'old' => 'secret@example.com'],
             ],
             [
                 '/^Database query time: 50ms sql: "delete from user where email = \?" connection: "" pid: [0-9]+/',
-                'delete from user where email = ?', ['secret@example.com'],
+                'delete from users where email = ?', ['secret@example.com'],
             ],
             [
                 '/^Database query time: 50ms sql: "alter table user add column login varchar\(255\) null" connection: "" pid: [0-9]+/',
-                'alter table user add column login varchar(255) null', [],
+                'alter table users add column login varchar(255) null', [],
             ],
             [
                 '/^Database query time: 50ms sql: "drop table user" connection: "" pid: [0-9]+/',
-                'drop table user', [],
+                'drop table users', [],
             ],
         ];
     }
