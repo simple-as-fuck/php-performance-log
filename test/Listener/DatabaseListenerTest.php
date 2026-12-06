@@ -6,7 +6,6 @@ namespace Test\Listener;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use SimpleAsFuck\PerformanceLog\Listener\DatabaseListener;
@@ -16,183 +15,145 @@ use SimpleAsFuck\PerformanceLog\Service\Stopwatch;
 #[CoversClass(DatabaseListener::class)]
 final class DatabaseListenerTest extends TestCase
 {
-    private const string SELECT = 'select * from `users` where `email` = ?';
-    private const string SECRET = 'secret@example.com';
-    private const array EXPLAIN = [
-        ['id' => 1, 'select_type' => 'SIMPLE', 'table' => 'users', 'type' => 'ALL', 'rows' => 1000],
-    ];
-
     /** @var non-empty-array<\PDO> */
-    private static array $databases;
+    private static array $pdos;
 
     public static function setUpBeforeClass(): void
     {
-        self::$databases = [
-            new \PDO('sqlite::memory:'),
-            new \PDO('mysql:host=mysql;dbname=database', 'root', 'password'),
-            new \PDO('mysql:host=mariadb;dbname=database', 'root', 'password'),
-            new \PDO('pgsql:host=postgres;dbname=database', 'postgres', 'password'),
+        self::$pdos = [
+            'sqlite' => new \PDO('sqlite::memory:'),
+            'mysql' => new \PDO('mysql:host=mysql;dbname=database', 'root', 'password'),
+            'mariadb' => new \PDO('mysql:host=mariadb;dbname=database', 'root', 'password'),
+            'pgsql' => new \PDO('pgsql:host=postgres;dbname=database', 'postgres', 'password'),
         ];
 
-        foreach (self::$databases as $database) {
-            $database->exec('
-                create table users (
+        foreach (self::$pdos as $pdo) {
+            $pdo->exec('
+                create table user (
                     email varchar(255) not null
                 )
             ');
+
+            $pdo->exec('insert into user (email) values (\'secret@example.com\')');
         }
     }
 
     public static function tearDownAfterClass(): void
     {
-        foreach (self::$databases as $database) {
-            $database->exec('drop table users');
+        foreach (self::$pdos as $pdo) {
+            $pdo->exec('drop table user');
         }
     }
 
-    public function testSlowSelectExplainIsLogged(): void
-    {
-        $statement = $this->createMock(\PDOStatement::class);
-        $statement->expects(self::once())->method('bindValue')->with(1, self::SECRET, \PDO::PARAM_STR);
-        $statement->expects(self::once())->method('execute');
-        $statement->method('fetchAll')->willReturn(self::EXPLAIN);
-        $pdo = $this->makePdo();
-        $pdo->expects(self::once())->method('prepare')->with('EXPLAIN '.self::SELECT)->willReturn($statement);
+    /**
+     * @param array<int|string> $bindings
+     */
+    #[DataProvider('dataOnSqlQuery')]
+    public function testOnSqlQuery(
+        string $expectedLogMessage,
+        string $sql,
+        array $bindings,
+        ?float $slowSqlQueryThreshold = 0,
+    ): void {
+        foreach (self::$pdos as $pdo) {
+            $logger = $this->createMock(LoggerInterface::class);
+            $logger
+                ->expects($expectedLogMessage === '' ? self::never() : self::once())
+                ->method($expectedLogMessage === '' ? self::anything() : ($slowSqlQueryThreshold > 0 ? 'warning' : 'debug'))
+                ->with(
+                    self::matchesRegularExpression($expectedLogMessage),
+                    self::callback(static function (array $context) use ($bindings): bool {
+                        self::assertArrayHasKey('explain', $context);
+                        if (is_array($context['explain'])) {
+                            foreach ($context['explain'] as $explainRow) {
+                                self::assertIsObject($explainRow);
+                                foreach (\get_object_vars($explainRow) as $key => $value) {
+                                    foreach ($bindings as $binding) {
+                                        self::assertStringNotContainsString((string) $binding, (string) $key);
+                                        self::assertIsScalar($value);
+                                        self::assertStringNotContainsString((string) $binding, (string) $value);
+                                    }
+                                }
+                            }
 
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('debug')->with(
-            self::stringStartsWith('Database query explain: 2500ms sql: "'.self::SELECT.'" connection: "mysql"'),
-            ['explain' => self::EXPLAIN],
-        );
+                            return true;
+                        }
 
-        $listener = $this->makeListener($logger, null, 2000);
-        $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $pdo);
-    }
+                        self::assertIsString($context['explain']);
+                        foreach ($bindings as $binding) {
+                            self::assertStringNotContainsString((string) $binding, $context['explain']);
+                        }
 
-    public function testSlowSelectExplainIsLoggedWithSlowQueryWarning(): void
-    {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('warning')->with(self::stringStartsWith('Database query is too slow: 2500ms'), ['explain' => self::EXPLAIN]);
-        $logger->expects(self::never())->method('debug');
+                        return false;
+                    })
+                )
+            ;
 
-        $listener = $this->makeListener($logger, 50, 2000);
-        $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $this->makeExplainingPdo());
-    }
+            $config = $this
+                ->getMockBuilder(PerformanceLogConfig::class)
+                ->disableOriginalConstructor()
+                ->onlyMethods(['getConfigSlowSqlQueryThreshold'])
+                ->getMock()
+            ;
+            $config
+                ->expects(self::once())
+                ->method('getConfigSlowSqlQueryThreshold')
+                ->willReturn($slowSqlQueryThreshold)
+            ;
 
-    public function testSlowSelectExplainIsLoggedWithQueryTime(): void
-    {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('debug')->with(self::stringStartsWith('Database query time: 2500ms'), ['explain' => self::EXPLAIN]);
+            $listener = new DatabaseListener(
+                $logger,
+                $config,
+                self::createStub(Stopwatch::class),
+            );
 
-        $listener = $this->makeListener($logger, 0, 2000);
-        $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $this->makeExplainingPdo());
-    }
+            $listener->onSqlQuery($sql, $bindings, 50, null, $pdo);
 
-    #[DataProvider('dataQueryIsNotExplained')]
-    public function testQueryIsNotExplained(string $sql, float $time, ?float $explainThreshold, string $driver): void
-    {
-        $pdo = $this->makePdo($driver);
-        $pdo->expects(self::never())->method('prepare');
-
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::never())->method(self::anything());
-
-        $listener = $this->makeListener($logger, null, $explainThreshold);
-        $listener->onSqlQuery($sql, [self::SECRET], $time, 'mysql', $pdo);
+            $users = $pdo->query('select * from user');
+            self::assertIsNotBool($users);
+            $users = $users->fetchAll(\PDO::FETCH_ASSOC);
+            self::assertSame([['email' => 'secret@example.com']], $users);
+        }
     }
 
     /**
-     * @return non-empty-array<string, array{string, float, float|null, string}>
+     * @return non-empty-array<array{string, string, array<string|int>, string, 5?: ?float}>
      */
-    public static function dataQueryIsNotExplained(): array
+    public static function dataOnSqlQuery(): array
     {
         return [
-            'fast select' => [self::SELECT, 1999, 2000, 'mysql'],
-            'slow update' => ['update `users` set `name` = null where `email` = ?', 2500, 2000, 'mysql'],
-            'slow insert with select' => ['insert into `users_copy` select * from `users` where `email` = ?', 2500, 2000, 'mysql'],
-            'explain turned off' => [self::SELECT, 60000, null, 'mysql'],
-            'not mysql database' => [self::SELECT, 2500, 2000, 'pgsql'],
+            [
+                '',
+                'select * from user where email = ? limit ?', ['secret@example.com', 2], null,
+            ],
+            [
+                '/^Database query is too slow: 50ms sql: "select \* from user where email = \? limit \?" threshold: 49ms connection: "" pid: [0-9]+$/',
+                'select * from user where email = ? limit ?', ['secret@example.com', 2], 49,
+            ],
+            [
+                '/^Database query time: 50ms sql: "select \* from user where email = \? limit \?" connection: "" pid: [0-9]+/',
+                'select * from user where email = ? limit ?', ['secret@example.com', 2],
+            ],
+            [
+                '/^Database query time: 50ms sql: "insert into user \(email\) values \(\?\)" connection: "" pid: [0-9]+/',
+                'insert into user (email) values (?)', ['secret@example.com'],
+            ],
+            [
+                '/^Database query time: 50ms sql: "update user set email = :new where email = :old" connection: "" pid: [0-9]+/',
+                'update user set email = :new where email = :old', ['new' => 'new@example.com', 'old' => 'secret@example.com'],
+            ],
+            [
+                '/^Database query time: 50ms sql: "delete from user where email = \?" connection: "" pid: [0-9]+/',
+                'delete from user where email = ?', ['secret@example.com'],
+            ],
+            [
+                '/^Database query time: 50ms sql: "alter table user add column login varchar\(255\) null" connection: "" pid: [0-9]+/',
+                'alter table user add column login varchar(255) null', [],
+            ],
+            [
+                '/^Database query time: 50ms sql: "drop table user" connection: "" pid: [0-9]+/',
+                'drop table user', [],
+            ],
         ];
-    }
-
-    public function testFailedExplainLogsOnlyExceptionClass(): void
-    {
-        $pdo = $this->makePdo();
-        $pdo->method('prepare')->willThrowException(new \PDOException('Explain failed for '.self::SECRET));
-
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('debug')->with(
-            self::logicalNot(self::stringContains(self::SECRET)),
-            ['explain_exception' => \PDOException::class],
-        );
-
-        $listener = $this->makeListener($logger, null, 2000);
-        $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $pdo);
-    }
-
-    public function testQueryExecutedByExplainIsNotExplained(): void
-    {
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('debug');
-        $listener = $this->makeListener($logger, null, 2000);
-
-        $statement = self::createStub(\PDOStatement::class);
-        $statement->method('fetchAll')->willReturn(self::EXPLAIN);
-        $pdo = $this->makePdo();
-        $calls = 0;
-        // a query executed by the explain is reported back to the listener, the limit stops a broken protection
-        $pdo->expects(self::once())->method('prepare')->willReturnCallback(static function () use ($listener, $pdo, $statement, &$calls): \PDOStatement {
-            if (++$calls <= 3) {
-                $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $pdo);
-            }
-
-            return $statement;
-        });
-
-        $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $pdo);
-    }
-
-    public function testQueryIsExplainedAfterFailedExplain(): void
-    {
-        $statement = self::createStub(\PDOStatement::class);
-        $statement->method('fetchAll')->willReturn(self::EXPLAIN);
-        $pdo = $this->makePdo();
-        $pdo->expects(self::exactly(2))->method('prepare')->willReturnOnConsecutiveCalls(self::throwException(new \PDOException()), $statement);
-
-        $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::exactly(2))->method('debug');
-
-        $listener = $this->makeListener($logger, null, 2000);
-        $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $pdo);
-        $listener->onSqlQuery(self::SELECT, [self::SECRET], 2500, 'mysql', $pdo);
-    }
-
-    private function makeListener(LoggerInterface $logger, ?float $queryThreshold, ?float $explainThreshold): DatabaseListener
-    {
-        $config = $this->getMockBuilder(PerformanceLogConfig::class)
-            ->onlyMethods(['getConfigSlowSqlQueryThreshold', 'getConfigSlowSqlQueryExplainThreshold'])
-            ->getMock();
-        $config->method('getConfigSlowSqlQueryThreshold')->willReturn($queryThreshold);
-        $config->method('getConfigSlowSqlQueryExplainThreshold')->willReturn($explainThreshold);
-
-        return new DatabaseListener($logger, $config, self::createStub(Stopwatch::class));
-    }
-
-    private function makeExplainingPdo(): \PDO
-    {
-        $statement = self::createStub(\PDOStatement::class);
-        $statement->method('fetchAll')->willReturn(self::EXPLAIN);
-        $pdo = $this->makePdo();
-        $pdo->method('prepare')->willReturn($statement);
-
-        return $pdo;
-    }
-
-    private function makePdo(string $driver = 'mysql'): \PDO&MockObject
-    {
-        $pdo = $this->createMock(\PDO::class);
-        $pdo->method('getAttribute')->with(\PDO::ATTR_DRIVER_NAME)->willReturn($driver);
-
-        return $pdo;
     }
 }
