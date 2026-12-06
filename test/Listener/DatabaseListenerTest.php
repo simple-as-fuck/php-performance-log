@@ -127,31 +127,31 @@ final class DatabaseListenerTest extends TestCase
                 'select * from users where email = ? limit ?', ['secret@example.com', 2], null,
             ],
             [
-                '/^Database query is too slow: 50ms sql: "select \* from user where email = \? limit \?" threshold: 49ms connection: "" pid: [0-9]+$/',
+                '/^Database query is too slow: 50ms sql: "select \* from users where email = \? limit \?" threshold: 49ms connection: "" pid: [0-9]+$/',
                 'select * from users where email = ? limit ?', ['secret@example.com', 2], 49,
             ],
             [
-                '/^Database query time: 50ms sql: "select \* from user where email = \? limit \?" connection: "" pid: [0-9]+/',
+                '/^Database query time: 50ms sql: "select \* from users where email = \? limit \?" connection: "" pid: [0-9]+/',
                 'select * from users where email = ? limit ?', ['secret@example.com', 2],
             ],
             [
-                '/^Database query time: 50ms sql: "insert into user \(email\) values \(\?\)" connection: "" pid: [0-9]+/',
+                '/^Database query time: 50ms sql: "insert into users \(email\) values \(\?\)" connection: "" pid: [0-9]+/',
                 'insert into users (email) values (?)', ['secret@example.com'],
             ],
             [
-                '/^Database query time: 50ms sql: "update user set email = :new where email = :old" connection: "" pid: [0-9]+/',
+                '/^Database query time: 50ms sql: "update users set email = :new where email = :old" connection: "" pid: [0-9]+/',
                 'update users set email = :new where email = :old', ['new' => 'new@example.com', 'old' => 'secret@example.com'],
             ],
             [
-                '/^Database query time: 50ms sql: "delete from user where email = \?" connection: "" pid: [0-9]+/',
+                '/^Database query time: 50ms sql: "delete from users where email = \?" connection: "" pid: [0-9]+/',
                 'delete from users where email = ?', ['secret@example.com'],
             ],
             [
-                '/^Database query time: 50ms sql: "alter table user add column login varchar\(255\) null" connection: "" pid: [0-9]+/',
+                '/^Database query time: 50ms sql: "alter table users add column login varchar\(255\) null" connection: "" pid: [0-9]+/',
                 'alter table users add column login varchar(255) null', [],
             ],
             [
-                '/^Database query time: 50ms sql: "drop table user" connection: "" pid: [0-9]+/',
+                '/^Database query time: 50ms sql: "drop table users" connection: "" pid: [0-9]+/',
                 'drop table users', [],
             ],
         ];
