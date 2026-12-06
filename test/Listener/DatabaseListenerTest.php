@@ -117,7 +117,7 @@ final class DatabaseListenerTest extends TestCase
     }
 
     /**
-     * @return non-empty-array<array{string, string, array<string|int>, string, 5?: ?float}>
+     * @return non-empty-array<array{string, string, array<string|int>, 5?: ?float}>
      */
     public static function dataOnSqlQuery(): array
     {
