@@ -68,10 +68,10 @@ final class DatabaseListenerTest extends TestCase
                             foreach ($context['explain'] as $explainRow) {
                                 self::assertIsObject($explainRow);
                                 foreach (\get_object_vars($explainRow) as $key => $value) {
+                                    $value ??= '';
                                     foreach ($bindings as $binding) {
                                         self::assertStringNotContainsString((string) $binding, (string) $key);
                                         self::assertIsScalar($value);
-                                        self::logicalOr(self::isScalar(), self::isNull());
                                         self::assertStringNotContainsString((string) $binding, (string) $value);
                                     }
                                 }
