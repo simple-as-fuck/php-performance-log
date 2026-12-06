@@ -118,7 +118,7 @@ class DatabaseListener
                 'pgsql' => 'explain (generic_plan) ',
                 default => null,
             };
-            if ($explainSqlPrefix !== null) {
+            if ($explainSqlPrefix === null) {
                 return 'Unsupported';
             }
 
