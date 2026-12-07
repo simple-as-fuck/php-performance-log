@@ -122,22 +122,28 @@ class DatabaseListener
                 return 'Unsupported';
             }
 
-            $statement = @$pdo->prepare($explainSqlPrefix . $sql);
+            if ($driverName === 'pgsql') {
+                $bindingPosition = 1;
+                foreach ($bindings as $binding) {
+                    $sql = \preg_replace('/\?|:\S+/', '\$' . $bindingPosition, $sql, 1);
+                    if ($sql === null) {
+                        return 'Preg replace failed';
+                    }
+                    $bindingPosition++;
+                }
+
+                $bindings = [];
+            }
+
+            $statement = @$pdo->prepare($explainSqlPrefix . $sql, [\PDO::ATTR_EMULATE_PREPARES => true]);
             if ($statement === false) {
                 return 'Prepare SQL failed';
             }
 
-            $bindingPosition = 1;
             foreach ($bindings as $key => $binding) {
-                if ($driverName === 'pgsql') {
-                    $binding = '$' . $bindingPosition;
-                }
-
                 if (! @$statement->bindValue(\is_string($key) ? $key : $key + 1, $binding, \is_string($binding) ? \PDO::PARAM_STR : \PDO::PARAM_INT)) {
                     return 'Bind value failed';
                 }
-
-                $bindingPosition++;
             }
 
             if (! @$statement->execute()) {

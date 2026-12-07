@@ -135,9 +135,9 @@ final class DatabaseListenerTest extends TestCase
                 'select * from users where email = ? limit ?', ['secret@example.com', 1000], 49,
             ],
             [
-                '/^Database query time: 50ms sql: "select \* from users where email = \? limit \?" connection: "" pid: [0-9]+/',
+                '/^Database query time: 50ms sql: "select \* from users where email = :email limit :limit" connection: "" pid: [0-9]+/',
                 true,
-                'select * from users where email = ? limit ?', ['secret@example.com', 1000],
+                'select * from users where email = :email limit :limit', ['email' => 'secret@example.com', 'limit' => 1000],
             ],
             [
                 '/^Database query time: 50ms sql: "insert into users \(email\) values \(\?\)" connection: "" pid: [0-9]+/',
