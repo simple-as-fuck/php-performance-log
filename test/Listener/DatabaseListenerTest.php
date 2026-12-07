@@ -50,72 +50,73 @@ final class DatabaseListenerTest extends TestCase
      */
     #[DataProvider('dataOnSqlQuery')]
     public function testOnSqlQuery(
+        string $database,
         string $expectedLogMessage,
         bool $expectedExplain,
         string $sql,
         array $bindings,
         ?float $slowSqlQueryThreshold = 0,
     ): void {
-        foreach (self::$pdos as $pdo) {
-            $logger = $this->createMock(LoggerInterface::class);
-            $logger
-                ->expects($expectedLogMessage === '' ? self::never() : self::once())
-                ->method($expectedLogMessage === '' ? self::anything() : ($slowSqlQueryThreshold > 0 ? 'warning' : 'debug'))
-                ->with(
-                    self::matchesRegularExpression($expectedLogMessage),
-                    self::callback(static function (array $context) use ($expectedExplain, $bindings): bool {
-                        self::assertArrayHasKey('explain', $context);
-                        if (is_array($context['explain'])) {
-                            foreach ($context['explain'] as $explainRow) {
-                                self::assertIsObject($explainRow);
-                                foreach (\get_object_vars($explainRow) as $key => $value) {
-                                    $value ??= '';
-                                    foreach ($bindings as $binding) {
-                                        self::assertStringNotContainsString((string) $binding, (string) $key);
-                                        self::assertIsScalar($value);
-                                        self::assertStringNotContainsString((string) $binding, (string) $value);
-                                    }
+        $pdo = self::$pdos[$database];
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger
+            ->expects($expectedLogMessage === '' ? self::never() : self::once())
+            ->method($expectedLogMessage === '' ? self::anything() : ($slowSqlQueryThreshold > 0 ? 'warning' : 'debug'))
+            ->with(
+                self::matchesRegularExpression($expectedLogMessage),
+                self::callback(static function (array $context) use ($expectedExplain, $bindings): bool {
+                    self::assertArrayHasKey('explain', $context);
+                    if (is_array($context['explain'])) {
+                        foreach ($context['explain'] as $explainRow) {
+                            self::assertIsObject($explainRow);
+                            foreach (\get_object_vars($explainRow) as $key => $value) {
+                                $value ??= '';
+                                foreach ($bindings as $binding) {
+                                    self::assertStringNotContainsString((string) $binding, (string) $key);
+                                    self::assertIsScalar($value);
+                                    self::assertStringNotContainsString((string) $binding, (string) $value);
                                 }
                             }
-
-                            return true;
                         }
 
-                        self::assertIsString($context['explain']);
-                        foreach ($bindings as $binding) {
-                            self::assertStringNotContainsString((string) $binding, $context['explain']);
-                        }
+                        return true;
+                    }
 
-                        return ! $expectedExplain;
-                    })
-                )
-            ;
+                    self::assertIsString($context['explain']);
+                    foreach ($bindings as $binding) {
+                        self::assertStringNotContainsString((string) $binding, $context['explain']);
+                    }
 
-            $config = $this
-                ->getMockBuilder(PerformanceLogConfig::class)
-                ->disableOriginalConstructor()
-                ->onlyMethods(['getConfigSlowSqlQueryThreshold'])
-                ->getMock()
-            ;
-            $config
-                ->expects(self::once())
-                ->method('getConfigSlowSqlQueryThreshold')
-                ->willReturn($slowSqlQueryThreshold)
-            ;
+                    return ! $expectedExplain;
+                })
+            )
+        ;
 
-            $listener = new DatabaseListener(
-                $logger,
-                $config,
-                self::createStub(Stopwatch::class),
-            );
+        $config = $this
+            ->getMockBuilder(PerformanceLogConfig::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getConfigSlowSqlQueryThreshold'])
+            ->getMock()
+        ;
+        $config
+            ->expects(self::once())
+            ->method('getConfigSlowSqlQueryThreshold')
+            ->willReturn($slowSqlQueryThreshold)
+        ;
 
-            $listener->onSqlQuery($sql, $bindings, 50, null, $pdo);
+        $listener = new DatabaseListener(
+            $logger,
+            $config,
+            self::createStub(Stopwatch::class),
+        );
 
-            $users = $pdo->query('select * from users');
-            self::assertIsNotBool($users);
-            $users = $users->fetchAll(\PDO::FETCH_ASSOC);
-            self::assertSame([['email' => 'secret@example.com']], $users);
-        }
+        $listener->onSqlQuery($sql, $bindings, 50, null, $pdo);
+
+        $users = $pdo->query('select * from users');
+        self::assertIsNotBool($users);
+        $users = $users->fetchAll(\PDO::FETCH_ASSOC);
+        self::assertSame([['email' => 'secret@example.com']], $users);
     }
 
     /**
@@ -123,7 +124,9 @@ final class DatabaseListenerTest extends TestCase
      */
     public static function dataOnSqlQuery(): array
     {
-        return [
+        $databases = ['sqlite', 'mysql', 'mariadb', 'pgsql'];
+
+        $testData = [
             [
                 '',
                 false,
@@ -165,5 +168,14 @@ final class DatabaseListenerTest extends TestCase
                 'drop table users', [],
             ],
         ];
+
+        $databasesTestData = [];
+        foreach ($databases as $database) {
+            foreach ($testData as $testParams) {
+                $databasesTestData[] = [$database, ...$testParams];
+            }
+        }
+
+        return $databasesTestData;
     }
 }
