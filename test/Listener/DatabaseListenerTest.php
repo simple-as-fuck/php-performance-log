@@ -51,6 +51,7 @@ final class DatabaseListenerTest extends TestCase
     #[DataProvider('dataOnSqlQuery')]
     public function testOnSqlQuery(
         string $expectedLogMessage,
+        bool $expectedExplain,
         string $sql,
         array $bindings,
         ?float $slowSqlQueryThreshold = 0,
@@ -62,7 +63,7 @@ final class DatabaseListenerTest extends TestCase
                 ->method($expectedLogMessage === '' ? self::anything() : ($slowSqlQueryThreshold > 0 ? 'warning' : 'debug'))
                 ->with(
                     self::matchesRegularExpression($expectedLogMessage),
-                    self::callback(static function (array $context) use ($bindings): bool {
+                    self::callback(static function (array $context) use ($expectedExplain, $bindings): bool {
                         self::assertArrayHasKey('explain', $context);
                         if (is_array($context['explain'])) {
                             foreach ($context['explain'] as $explainRow) {
@@ -85,7 +86,7 @@ final class DatabaseListenerTest extends TestCase
                             self::assertStringNotContainsString((string) $binding, $context['explain']);
                         }
 
-                        return true;
+                        return ! $expectedExplain;
                     })
                 )
             ;
@@ -118,41 +119,49 @@ final class DatabaseListenerTest extends TestCase
     }
 
     /**
-     * @return non-empty-array<array{string, string, array<string|int>, 5?: ?float}>
+     * @return non-empty-array<non-empty-array<mixed>>
      */
     public static function dataOnSqlQuery(): array
     {
         return [
             [
                 '',
+                false,
                 'select * from users where email = ? limit ?', ['secret@example.com', 1000], null,
             ],
             [
                 '/^Database query is too slow: 50ms sql: "select \* from users where email = \? limit \?" threshold: 49ms connection: "" pid: [0-9]+$/',
+                true,
                 'select * from users where email = ? limit ?', ['secret@example.com', 1000], 49,
             ],
             [
                 '/^Database query time: 50ms sql: "select \* from users where email = \? limit \?" connection: "" pid: [0-9]+/',
+                true,
                 'select * from users where email = ? limit ?', ['secret@example.com', 1000],
             ],
             [
                 '/^Database query time: 50ms sql: "insert into users \(email\) values \(\?\)" connection: "" pid: [0-9]+/',
+                false,
                 'insert into users (email) values (?)', ['secret@example.com'],
             ],
             [
                 '/^Database query time: 50ms sql: "update users set email = :new where email = :old" connection: "" pid: [0-9]+/',
+                false,
                 'update users set email = :new where email = :old', ['new' => 'new@example.com', 'old' => 'secret@example.com'],
             ],
             [
                 '/^Database query time: 50ms sql: "delete from users where email = \?" connection: "" pid: [0-9]+/',
+                false,
                 'delete from users where email = ?', ['secret@example.com'],
             ],
             [
                 '/^Database query time: 50ms sql: "alter table users add column login varchar\(255\) null" connection: "" pid: [0-9]+/',
+                false,
                 'alter table users add column login varchar(255) null', [],
             ],
             [
                 '/^Database query time: 50ms sql: "drop table users" connection: "" pid: [0-9]+/',
+                false,
                 'drop table users', [],
             ],
         ];
