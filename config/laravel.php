@@ -13,11 +13,6 @@ return [
     'database' => [
         // define threshold for single database query
         'slow_query_threshold' => 50,
-
-        // define threshold for single database query logged as debug
-        // threshold zero value not have here special meaning
-        'slow_query_debug_threshold' => null,
-
         // define threshold for one database transaction
         'slow_transaction_threshold' => 300,
     ],

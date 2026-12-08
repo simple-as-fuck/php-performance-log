@@ -29,18 +29,6 @@ class LaravelPerformanceLogConfig extends PerformanceLogConfig
     /**
      * @return float|null threshold value in milliseconds
      */
-    protected function getConfigSlowSqlQueryDebugThreshold(): ?float
-    {
-        if ($this->config->has('performance_log.database.slow_query_debug_threshold')) {
-            return $this->getConfigValue('performance_log.database.slow_query_debug_threshold')->float()->min(0)->nullable();
-        }
-
-        return parent::getConfigSlowSqlQueryDebugThreshold();
-    }
-
-    /**
-     * @return float|null threshold value in milliseconds
-     */
     protected function getConfigSlowDbTransactionThreshold(): ?float
     {
         if ($this->config->has('performance_log.database.slow_transaction_threshold')) {

@@ -11,8 +11,6 @@ abstract class PerformanceLogConfig
     /** @var \WeakReference<TemporaryThreshold>|null */
     private ?\WeakReference $temporarySqlQueryThreshold = null;
     /** @var \WeakReference<TemporaryThreshold>|null */
-    private ?\WeakReference $temporarySqlQueryDebugThreshold = null;
-    /** @var \WeakReference<TemporaryThreshold>|null */
     private ?\WeakReference $temporaryDbTransactionThreshold = null;
     private ?TemporaryThreshold $temporaryServerRequestThreshold = null;
     /** @var \WeakReference<TemporaryThreshold>|null */
@@ -45,35 +43,6 @@ abstract class PerformanceLogConfig
 
         $temporaryThreshold = new TemporaryThreshold($threshold, $this->getSlowSqlQueryThreshold());
         $this->temporarySqlQueryThreshold = \WeakReference::create($temporaryThreshold);
-
-        return $temporaryThreshold;
-    }
-
-    /**
-     * @return float|null threshold value in milliseconds
-     */
-    final public function getSlowSqlQueryDebugThreshold(): ?float
-    {
-        $temporaryThreshold = self::getTemporaryThreshold($this->temporarySqlQueryDebugThreshold);
-        if ($temporaryThreshold !== null) {
-            return $temporaryThreshold->value();
-        }
-
-        return $this->getConfigSlowSqlQueryDebugThreshold();
-    }
-
-    /**
-     * @param float|null $threshold threshold value in milliseconds
-     */
-    final public function setSlowSqlQueryDebugThreshold(?float $threshold): TemporaryThreshold
-    {
-        $temporaryThreshold = self::getTemporaryThreshold($this->temporarySqlQueryDebugThreshold);
-        if ($temporaryThreshold !== null) {
-            return new TemporaryThreshold($threshold, $temporaryThreshold->value());
-        }
-
-        $temporaryThreshold = new TemporaryThreshold($threshold, $this->getSlowSqlQueryDebugThreshold());
-        $this->temporarySqlQueryDebugThreshold = \WeakReference::create($temporaryThreshold);
 
         return $temporaryThreshold;
     }
@@ -217,14 +186,6 @@ abstract class PerformanceLogConfig
     protected function getConfigSlowSqlQueryThreshold(): ?float
     {
         return 50;
-    }
-
-    /**
-     * @return float|null threshold value in milliseconds
-     */
-    protected function getConfigSlowSqlQueryDebugThreshold(): ?float
-    {
-        return null;
     }
 
     /**
